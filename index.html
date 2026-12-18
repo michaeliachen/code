@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>會計室下午茶 ✨ 得正點餐系統</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f4f7f6;
+            color: #1f2937;
+        }
+        /* 得正經典品牌藍與米白色系 */
+        .bg-oolong-blue { background-color: #1b365d; }
+        .text-oolong-blue { color: #1b365d; }
+        .border-oolong-blue { border-color: #1b365d; }
+        .hover-bg-oolong:hover { background-color: #26487a; }
+        
+        /* Q版頭像浮動動畫 */
+        .chibi-card {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .chibi-card:hover {
+            transform: translateY(-6px) scale(1.02);
+        }
+        .chibi-card.active {
+            border-color: #1b365d;
+            background-color: #eef2f9;
+            box-shadow: 0 10px 25px -5px rgba(27, 54, 93, 0.15);
+        }
+        /* 隱藏捲軸但保留功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 自訂訊息提示框動畫 */
+        @keyframes slideUp {
+            from { transform: translate(-50%, 100%); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .toast-show {
+            animation: slideUp 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-oolong-blue text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-oolong-blue font-black text-xl shadow-inner">
+                    正
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-wider">會計室下午茶點餐系統</h1>
+                    <p class="text-xs text-blue-200">DEJENG OOLONG TEA PROJECT • 12位成員專屬</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 px-4 py-1.5 rounded-full text-sm font-medium border border-white/20">
+                    已點餐：<span id="ordered-count" class="font-bold text-yellow-300 text-base">0</span> / 12
+                </div>
+                <button onclick="openSummaryModal()" class="bg-white text-oolong-blue hover:bg-blue-50 font-bold py-2 px-5 rounded-full shadow-md transition-all active:scale-95 text-sm flex items-center gap-1.5">
+                    <span>📋</span> 查看統計清單
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full">
+        
+        <!-- 提示文字 -->
+        <div class="bg-white rounded-2xl p-4 mb-6 shadow-sm border border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p class="text-gray-600 text-sm sm:text-base flex items-center gap-2">
+                <span class="text-xl">👇</span> 請點擊下方 <strong>Q版成員頭像</strong> 開始幫自己或同事選擇今天的得正飲品！
+            </p>
+            <button onclick="resetAllOrders()" class="text-xs text-gray-400 hover:text-red-500 underline transition-colors">
+                清空所有紀錄
+            </button>
+        </div>
+
+        <!-- 12位成員網格 -->
+        <div id="members-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5">
+            <!-- 由 JavaScript 動態生成 12 位成員卡片 -->
+        </div>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="bg-white border-t border-gray-200 py-4 text-center text-xs text-gray-400 mt-8">
+        會計室專屬互動點餐網頁 • 祝大家帳目平衡、喝茶愉快 ☕
+    </footer>
+
+    <!-- 點餐彈跳視窗 (Modal) -->
+    <div id="order-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-[fadeIn_0.2s_ease-out]">
+            
+            <!-- Modal 頂部：顯示目前點餐成員 -->
+            <div class="bg-oolong-blue text-white p-5 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div id="modal-avatar" class="w-16 h-16 bg-white rounded-full p-1 shadow-md overflow-hidden flex-shrink-0">
+                        <!-- SVG 頭像會放這裡 -->
+                    </div>
+                    <div>
+                        <p class="text-xs text-blue-200 uppercase tracking-wider">正在幫誰點餐？</p>
+                        <h2 id="modal-member-name" class="text-2xl font-bold">成員姓名</h2>
+                    </div>
+                </div>
+                <button onclick="closeOrderModal()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white text-xl transition-colors">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Modal 內容：飲料選擇與客製化 -->
+            <div class="p-5 overflow-y-auto flex-grow space-y-6">
+                
+                <!-- 步驟 1: 選擇飲料 -->
+                <div>
+                    <h3 class="text-sm font-bold text-oolong-blue mb-3 flex items-center gap-2">
+                        <span class="bg-oolong-blue text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs">1</span>
+                        選擇得正熱門飲品 (Top 10)
+                    </h3>
+                    <div id="drinks-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <!-- 由 JS 動態生成 10 款飲品 -->
+                    </div>
+                </div>
+
+                <!-- 步驟 2: 甜度與冰塊 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-gray-100">
+                    <div>
+                        <h3 class="text-sm font-bold text-oolong-blue mb-2.5 flex items-center gap-2">
+                            <span class="bg-oolong-blue text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs">2</span>
+                            甜度
+                        </h3>
+                        <div id="sugar-options" class="flex flex-wrap gap-2">
+                            <!-- 甜度選項 -->
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-oolong-blue mb-2.5 flex items-center gap-2">
+                            <span class="bg-oolong-blue text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs">3</span>
+                            冰塊 / 溫度
+                        </h3>
+                        <div id="ice-options" class="flex flex-wrap gap-2">
+                            <!-- 冰塊選項 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 步驟 3: 加料 (選填) -->
+                <div class="pt-2 border-t border-gray-100">
+                    <h3 class="text-sm font-bold text-oolong-blue mb-2.5 flex items-center gap-2">
+                        <span class="bg-oolong-blue text-white w-5 h-5 rounded-full inline-flex items-center justify-center text-xs">4</span>
+                        加料區 (可複選，非必填)
+                    </h3>
+                    <div id="topping-options" class="flex flex-wrap gap-2">
+                        <!-- 加料選項 -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Modal 底部按鈕 -->
+            <div class="p-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-3">
+                <button onclick="clearMemberOrder()" class="text-sm text-red-500 hover:bg-red-50 px-4 py-2.5 rounded-xl font-medium transition-colors">
+                    清除此人紀錄
+                </button>
+                <div class="flex gap-2">
+                    <button onclick="closeOrderModal()" class="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-600 font-medium hover:bg-gray-100 transition-colors">
+                        取消
+                    </button>
+                    <button onclick="saveOrder()" class="px-6 py-2.5 rounded-xl bg-oolong-blue hover-bg-oolong text-white font-bold shadow-md transition-all active:scale-95">
+                        確認點餐
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 統計清單彈跳視窗 (Summary Modal) -->
+    <div id="summary-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-oolong-blue text-white p-5 flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold flex items-center gap-2">
+                        <span>📋</span> 會計室得正團購統計
+                    </h2>
+                    <p class="text-xs text-blue-200 mt-1">自動彙整總杯數與品項明細，方便直接傳給外送或LINE群組</p>
+                </div>
+                <button onclick="closeSummaryModal()" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white text-xl">
+                    ✕
+                </button>
+            </div>
+            
+            <div class="p-5 overflow-y-auto flex-grow space-y-5">
+                <!-- 統計摘要文字區 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-sm font-bold text-slate-700">📌 團購清單預覽</span>
+                        <span id="summary-total-cups" class="text-xs bg-oolong-blue text-white px-2.5 py-1 rounded-full font-bold">總計 0 杯</span>
+                    </div>
+                    <textarea id="summary-text" readonly class="w-full h-64 bg-white border border-gray-200 rounded-xl p-3 text-sm text-gray-700 font-mono focus:outline-none resize-none leading-relaxed"></textarea>
+                </div>
+            </div>
+
+            <div class="p-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
+                <button onclick="closeSummaryModal()" class="px-5 py-2.5 rounded-xl border border-gray-300 text-gray-600 font-medium hover:bg-gray-100">
+                    關閉
+                </button>
+                <button onclick="copySummary()" class="px-6 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold shadow-md transition-all active:scale-95 flex items-center gap-2">
+                    <span>📄</span> 一鍵複製清單
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂 Toast 訊息框 (取代 alert) -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full shadow-xl text-sm font-medium z-50 hidden items-center gap-2">
+        <span id="toast-icon">✅</span>
+        <span id="toast-msg">提示訊息</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 會計室 12 位成員與專屬 Q 版外觀設定
+        // ==========================================
+        const members = [
+            { name: '嘉雯', bg: '#FFE4E1', hair: '#4A3222', style: 'long-wave', accessory: 'bow-pink', skin: '#FFE0BD', blush: '#FF9999', shirt: '#1b365d' },
+            { name: '于瑾', bg: '#E0F7FA', hair: '#2C1B18', style: 'bob', accessory: 'glasses', skin: '#FFDFC4', blush: '#FFA0A0', shirt: '#00838F' },
+            { name: '雅萱', bg: '#F3E5F5', hair: '#6D4C41', style: 'ponytail', accessory: 'clip-yellow', skin: '#FFE0BD', blush: '#FF9999', shirt: '#7B1FA2' },
+            { name: '芸瑄', bg: '#E8F5E9', hair: '#3E2723', style: 'twintails', accessory: 'none', skin: '#FFDFC4', blush: '#FF8A80', shirt: '#2E7D32' },
+            { name: '秀英', bg: '#FFF8E1', hair: '#5D4037', style: 'bun', accessory: 'glasses-round', skin: '#FFE0BD', blush: '#FF9999', shirt: '#F57F17' },
+            { name: '家瑤', bg: '#E3F2FD', hair: '#1A1A1A', style: 'long-straight', accessory: 'headband', skin: '#FFE4C4', blush: '#FF9E9E', shirt: '#1565C0' },
+            { name: '淳婷', bg: '#FCE4EC', hair: '#8D6E63', style: 'bob-bangs', accessory: 'clip-blue', skin: '#FFE0BD', blush: '#FF80AB', shirt: '#C2185B' },
+            { name: '琬姿', bg: '#EDE7F6', hair: '#2D2424', style: 'ponytail-high', accessory: 'earrings', skin: '#FFDFC4', blush: '#FF9999', shirt: '#512DA8' },
+            { name: '妍甄', bg: '#E0F2F1', hair: '#4E342E', style: 'long-wave', accessory: 'star-clip', skin: '#FFE0BD', blush: '#FF8A80', shirt: '#00695C' },
+            { name: '宇綾', bg: '#FFF3E0', hair: '#3B2F2F', style: 'short', accessory: 'glasses', skin: '#FFE4C4', blush: '#FF9999', shirt: '#E65100' },
+            { name: '鈺樺', bg: '#F1F8E9', hair: '#5C4033', style: 'bun', accessory: 'bow-blue', skin: '#FFE0BD', blush: '#FF8A80', shirt: '#558B2F' },
+            { name: '語慧', bg: '#E8EAF6', hair: '#212121', style: 'long-straight', accessory: 'flower', skin: '#FFDFC4', blush: '#FF9999', shirt: '#283593' }
+        ];
+
+        // ==========================================
+        // 2. 得正熱門 10 款飲品菜單
+        // ==========================================
+        const popularDrinks = [
+            { id: 'd1', name: '春烏龍', tag: '人氣必點', desc: '輕烘焙，清新花香' },
+            { id: 'd2', name: '輕烏龍', tag: '經典', desc: '中烘焙，茶韻溫潤' },
+            { id: 'd3', name: '焙烏龍', tag: '重焙', desc: '厚實炭焙，尾韻回甘' },
+            { id: 'd4', name: '芝士奶蓋春烏龍', tag: 'TOP 1', desc: '鹹甜綿密奶蓋+花香烏龍' },
+            { id: 'd5', name: '芝士奶蓋焙烏龍', tag: '推薦', desc: '濃厚茶香搭配滑順奶蓋' },
+            { id: 'd6', name: '檸檬春烏龍', tag: '清爽', desc: '鮮榨檸檬汁，酸甜解膩' },
+            { id: 'd7', name: '甘蔗春烏龍', tag: '香甜', desc: '白玉甘蔗清甜不膩口' },
+            { id: 'd8', name: '輕烏龍鮮奶', tag: '醇厚', desc: '茶香與小農鮮奶完美比例' },
+            { id: 'd9', name: '焙烏龍鮮奶', tag: '人氣', desc: '宛如烤奶般的濃郁香氣' },
+            { id: 'd10', name: '白桃烏龍', tag: '果香', desc: '清爽白桃果香，少女最愛' }
+        ];
+
+        const sugarLevels = ['無糖', '一分糖', '微糖(3分)', '半糖(5分)', '少糖(7分)', '正常糖'];
+        const iceLevels = ['去冰', '微冰', '少冰', '正常冰', '常溫', '溫熱'];
+        const toppingsList = ['不加料', '茶凍', '珍珠', '粉條', '奶蓋'];
+
+        // 儲存所有成員的點餐資料 { "嘉雯": { drink: "春烏龍", sugar: "微糖(3分)", ice: "去冰", toppings: ["茶凍"] } }
+        let orders = JSON.parse(localStorage.getItem('accounting_dejeng_orders')) || {};
+
+        // 目前正在編輯的成員與暫存選項
+        let currentMember = null;
+        let tempOrder = {
+            drink: '',
+            sugar: '微糖(3分)',
+            ice: '微冰',
+            toppings: []
+        };
+
+        // ==========================================
+        // 3. 動態產生可愛的 Q 版女生 SVG 頭像
+        // ==========================================
+        function generateChibiSVG(m) {
+            let backHair = '';
+            let frontHair = '';
+            let accessorySVG = '';
+
+            // 後髮型
+            if (m.style === 'long-wave' || m.style === 'long-straight') {
+                backHair = `<path d="M18 45 C12 75, 16 95, 25 98 L75 98 C84 95, 88 75, 82 45 Z" fill="${m.hair}" />`;
+            } else if (m.style === 'ponytail' || m.style === 'ponytail-high') {
+                const y = m.style === 'ponytail-high' ? 18 : 28;
+                backHair = `<path d="M72 ${y} C92 ${y-5}, 96 ${y+25}, 82 ${y+38} C76 ${y+30}, 78 ${y+15}, 72 ${y} Z" fill="${m.hair}" />`;
+            } else if (m.style === 'twintails') {
+                backHair = `
+                    <path d="M22 35 C5 45, 5 75, 18 82 C25 75, 24 55, 22 35 Z" fill="${m.hair}" />
+                    <path d="M78 35 C95 45, 95 75, 82 82 C75 75, 76 55, 78 35 Z" fill="${m.hair}" />
+                `;
+            } else if (m.style === 'bun') {
+                backHair = `<circle cx="50" cy="18" r="14" fill="${m.hair}" />`;
+            } else if (m.style === 'bob' || m.style === 'bob-bangs') {
+                backHair = `<path d="M20 45 C18 72, 22 78, 30 80 L70 80 C78 78, 82 72, 80 45 Z" fill="${m.hair}" />`;
+            }
+
+            // 前瀏海與兩側
+            if (m.style === 'short') {
+                frontHair = `<path d="M22 50 C20 22, 80 22, 78 50 C76 42, 65 36, 50 40 C35 36, 24 42, 22 50 Z" fill="${m.hair}" />`;
+            } else {
+                frontHair = `
+                    <path d="M20 52 C18 18, 82 18, 80 52 C74 36, 62 38, 50 38 C38 38, 26 36, 20 52 Z" fill="${m.hair}" />
+                    <path d="M20 48 Q22 65 26 70 Q24 52 24 45 Z" fill="${m.hair}" />
+                    <path d="M80 48 Q78 65 74 70 Q76 52 76 45 Z" fill="${m.hair}" />
+                `;
+            }
+
+            // 飾品
+            if (m.accessory === 'glasses') {
+                accessorySVG = `
+                    <g stroke="#374151" stroke-width="2" fill="none">
+                        <rect x="28" y="48" width="18" height="12" rx="4" />
+                        <rect x="54" y="48" width="18" height="12" rx="4" />
+                        <line x1="46" y1="54" x2="54" y2="54" />
+                    </g>`;
+            } else if (m.accessory === 'glasses-round') {
+                accessorySVG = `
+                    <g stroke="#92400E" stroke-width="2" fill="none">
+                        <circle cx="37" cy="54" r="8" />
+                        <circle cx="63" cy="54" r="8" />
+                        <line x1="45" y1="54" x2="55" y2="54" />
+                    </g>`;
+            } else if (m.accessory === 'bow-pink') {
+                accessorySVG = `
+                    <g fill="#F472B6" transform="translate(22, 22) rotate(-15)">
+                        <path d="M0 0 L10 -6 L10 6 Z" />
+                        <path d="M20 0 L10 -6 L10 6 Z" />
+                        <circle cx="10" cy="0" r="3" fill="#DB2777" />
+                    </g>`;
+            } else if (m.accessory === 'bow-blue') {
+                accessorySVG = `
+                    <g fill="#60A5FA" transform="translate(40, 10)">
+                        <path d="M0 0 L10 -6 L10 6 Z" />
+                        <path d="M20 0 L10 -6 L10 6 Z" />
+                        <circle cx="10" cy="0" r="3" fill="#2563EB" />
+                    </g>`;
+            } else if (m.accessory === 'clip-yellow' || m.accessory === 'clip-blue') {
+                const col = m.accessory === 'clip-yellow' ? '#FBBF24' : '#38BDF8';
+                accessorySVG = `<rect x="64" y="34" width="12" height="4" rx="2" fill="${col}" transform="rotate(20 64 34)" />`;
+            } else if (m.accessory === 'headband') {
+                accessorySVG = `<path d="M24 34 Q50 18 76 34" stroke="#F87171" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+            } else if (m.accessory === 'star-clip') {
+                accessorySVG = `<polygon points="30,30 32,35 37,35 33,38 35,43 30,40 25,43 27,38 23,35 28,35" fill="#FBBF24"/>`;
+            } else if (m.accessory === 'flower') {
+                accessorySVG = `
+                    <g transform="translate(70, 32)">
+                        <circle cx="0" cy="-4" r="3.5" fill="#FDE047"/>
+                        <circle cx="4" cy="0" r="3.5" fill="#FDE047"/>
+                        <circle cx="0" cy="4" r="3.5" fill="#FDE047"/>
+                        <circle cx="-4" cy="0" r="3.5" fill="#FDE047"/>
+                        <circle cx="0" cy="0" r="2.5" fill="#F97316"/>
+                    </g>`;
+            }
+
+            return `
+            <svg viewBox="0 0 100 100" class="w-full h-full">
+                <!-- 背景圓 -->
+                <circle cx="50" cy="50" r="50" fill="${m.bg}" />
+                <!-- 後髮 -->
+                ${backHair}
+                <!-- 身體/衣服 -->
+                <path d="M28 100 C28 80, 72 80, 72 100 Z" fill="${m.shirt}" />
+                <path d="M43 82 L50 90 L57 82" fill="#FFFFFF" opacity="0.8"/>
+                <!-- 臉部 -->
+                <circle cx="50" cy="52" r="26" fill="${m.skin}" />
+                <!-- 腮紅 -->
+                <ellipse cx="33" cy="60" rx="5" ry="3" fill="${m.blush}" opacity="0.55" />
+                <ellipse cx="67" cy="60" rx="5" ry="3" fill="${m.blush}" opacity="0.55" />
+                <!-- 眼睛 (水汪汪Q版眼) -->
+                <circle cx="38" cy="54" r="4.5" fill="#2D2424" />
+                <circle cx="36.5" cy="52.5" r="1.8" fill="#FFFFFF" />
+                <circle cx="62" cy="54" r="4.5" fill="#2D2424" />
+                <circle cx="60.5" cy="52.5" r="1.8" fill="#FFFFFF" />
+                <!-- 微笑嘴巴 -->
+                <path d="M45 64 Q50 69 55 64" stroke="#8C5858" stroke-width="2" fill="none" stroke-linecap="round" />
+                <!-- 前髮 -->
+                ${frontHair}
+                <!-- 飾品 -->
+                ${accessorySVG}
+            </svg>`;
+        }
+
+        // ==========================================
+        // 4. 渲染畫面函式
+        // ==========================================
+        function renderMembers() {
+            const grid = document.getElementById('members-grid');
+            grid.innerHTML = '';
+            let orderedCount = 0;
+
+            members.forEach(m => {
+                const order = orders[m.name];
+                if (order) orderedCount++;
+
+                const card = document.createElement('div');
+                card.className = `chibi-card cursor-pointer rounded-3xl p-4 flex flex-col items-center text-center border-2 ${order ? 'active border-oolong-blue bg-white shadow-md' : 'border-transparent bg-white shadow-sm hover:border-blue-200'}`;
+                card.onclick = () => openOrderModal(m.name);
+
+                let orderBadge = '';
+                if (order) {
+                    const topText = order.toppings && order.toppings.length > 0 && !order.toppings.includes('不加料') 
+                        ? ` +${order.toppings.join('/')}` : '';
+                    orderBadge = `
+                        <div class="mt-2.5 w-full bg-oolong-blue text-white rounded-xl p-2 text-xs shadow-inner">
+                            <div class="font-bold truncate">${order.drink}</div>
+                            <div class="text-blue-200 text-[10px] mt-0.5 truncate">${order.sugar} / ${order.ice}${topText}</div>
+                        </div>
+                    `;
+                } else {
+                    orderBadge = `
+                        <div class="mt-2.5 w-full bg-gray-100 text-gray-400 rounded-xl p-2 text-xs border border-dashed border-gray-300">
+                            點擊選擇飲料
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="relative w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden shadow-inner border-2 border-white">
+                        ${generateChibiSVG(m)}
+                        ${order ? `<div class="absolute bottom-0 right-0 bg-green-500 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs border-2 border-white shadow">✓</div>` : ''}
+                    </div>
+                    <h3 class="mt-2.5 font-bold text-gray-800 text-base sm:text-lg tracking-wide">${m.name}</h3>
+                    ${orderBadge}
+                `;
+                grid.appendChild(card);
+            });
+
+            document.getElementById('ordered-count').innerText = orderedCount;
+        }
+
+        // ==========================================
+        // 5. 點餐彈跳視窗邏輯
+        // ==========================================
+        function openOrderModal(memberName) {
+            currentMember = memberName;
+            const memberObj = members.find(m => m.name === memberName);
+            
+            document.getElementById('modal-member-name').innerText = memberName;
+            document.getElementById('modal-avatar').innerHTML = generateChibiSVG(memberObj);
+
+            // 載入既有紀錄或預設值
+            if (orders[memberName]) {
+                tempOrder = JSON.parse(JSON.stringify(orders[memberName]));
+            } else {
+                tempOrder = {
+                    drink: popularDrinks[0].name,
+                    sugar: '微糖(3分)',
+                    ice: '微冰',
+                    toppings: []
+                };
+            }
+
+            renderDrinksOptions();
+            renderSugarOptions();
+            renderIceOptions();
+            renderToppingOptions();
+
+            document.getElementById('order-modal').classList.remove('hidden');
+        }
+
+        function closeOrderModal() {
+            document.getElementById('order-modal').classList.add('hidden');
+            currentMember = null;
+        }
+
+        function renderDrinksOptions() {
+            const container = document.getElementById('drinks-list');
+            container.innerHTML = '';
+            popularDrinks.forEach(d => {
+                const isSelected = tempOrder.drink === d.name;
+                const btn = document.createElement('button');
+                btn.className = `text-left p-3 rounded-2xl border-2 transition-all flex flex-col ${isSelected ? 'border-oolong-blue bg-blue-50 shadow-sm' : 'border-gray-100 hover:border-blue-200 bg-white'}`;
+                btn.onclick = () => {
+                    tempOrder.drink = d.name;
+                    renderDrinksOptions();
+                };
+                btn.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="font-bold text-gray-800 text-sm">${d.name}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${isSelected ? 'bg-oolong-blue text-white' : 'bg-blue-100 text-oolong-blue'}">${d.tag}</span>
+                    </div>
+                    <span class="text-xs text-gray-500 mt-1">${d.desc}</span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function renderSugarOptions() {
+            const container = document.getElementById('sugar-options');
+            container.innerHTML = '';
+            sugarLevels.forEach(s => {
+                const isSelected = tempOrder.sugar === s;
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${isSelected ? 'bg-oolong-blue text-white border-oolong-blue shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'}`;
+                btn.innerText = s;
+                btn.onclick = () => {
+                    tempOrder.sugar = s;
+                    renderSugarOptions();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function renderIceOptions() {
+            const container = document.getElementById('ice-options');
+            container.innerHTML = '';
+            iceLevels.forEach(i => {
+                const isSelected = tempOrder.ice === i;
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${isSelected ? 'bg-oolong-blue text-white border-oolong-blue shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'}`;
+                btn.innerText = i;
+                btn.onclick = () => {
+                    tempOrder.ice = i;
+                    renderIceOptions();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function renderToppingOptions() {
+            const container = document.getElementById('topping-options');
+            container.innerHTML = '';
+            toppingsList.forEach(t => {
+                const isSelected = tempOrder.toppings.includes(t) || (t === '不加料' && tempOrder.toppings.length === 0);
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${isSelected ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-amber-300'}`;
+                btn.innerText = t;
+                btn.onclick = () => {
+                    if (t === '不加料') {
+                        tempOrder.toppings = [];
+                    } else {
+                        if (tempOrder.toppings.includes(t)) {
+                            tempOrder.toppings = tempOrder.toppings.filter(item => item !== t);
+                        } else {
+                            tempOrder.toppings.push(t);
+                        }
+                    }
+                    renderToppingOptions();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function saveOrder() {
+            if (!tempOrder.drink) {
+                showToast('請先選擇一款飲料喔！', '⚠️');
+                return;
+            }
+            orders[currentMember] = JSON.parse(JSON.stringify(tempOrder));
+            localStorage.setItem('accounting_dejeng_orders', JSON.stringify(orders));
+            renderMembers();
+            closeOrderModal();
+            showToast(`已幫 ${currentMember} 點好【${tempOrder.drink}】`, '✅');
+        }
+
+        function clearMemberOrder() {
+            if (orders[currentMember]) {
+                delete orders[currentMember];
+                localStorage.setItem('accounting_dejeng_orders', JSON.stringify(orders));
+                renderMembers();
+                showToast(`已清除 ${currentMember} 的點餐紀錄`, '🗑️');
+            }
+            closeOrderModal();
+        }
+
+        function resetAllOrders() {
+            if (Object.keys(orders).length === 0) return;
+            orders = {};
+            localStorage.removeItem('accounting_dejeng_orders');
+            renderMembers();
+            showToast('已清空所有成員的點餐紀錄', '🧹');
+        }
+
+        // ==========================================
+        // 6. 統計清單與複製功能
+        // ==========================================
+        function openSummaryModal() {
+            const orderedNames = Object.keys(orders);
+            document.getElementById('summary-total-cups').innerText = `總計 ${orderedNames.length} 杯`;
+
+            let text = `【會計室 ✨ 得正下午茶團購單】\n`;
+            text += `總杯數：${orderedNames.length} / 12 杯\n`;
+            text += `----------------------------\n`;
+
+            if (orderedNames.length === 0) {
+                text += `目前還沒有人點餐喔！`;
+            } else {
+                // 依照品項彙整數量
+                const grouped = {};
+                orderedNames.forEach(name => {
+                    const o = orders[name];
+                    const top = o.toppings && o.toppings.length > 0 ? ` +${o.toppings.join('、')}` : '';
+                    const key = `${o.drink} (${o.sugar}/${o.ice}${top})`;
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push(name);
+                });
+
+                text += `📊 品項彙整：\n`;
+                for (const [item, names] of Object.entries(grouped)) {
+                    text += `• ${item} x ${names.length}杯\n  (${names.join('、')})\n`;
+                }
+
+                // 尚未點餐的人
+                const notOrdered = members.map(m => m.name).filter(name => !orders[name]);
+                if (notOrdered.length > 0) {
+                    text += `\n----------------------------\n`;
+                    text += `⏳ 尚未點餐：${notOrdered.join('、')}`;
+                }
+            }
+
+            document.getElementById('summary-text').value = text;
+            document.getElementById('summary-modal').classList.remove('hidden');
+        }
+
+        function closeSummaryModal() {
+            document.getElementById('summary-modal').classList.add('hidden');
+        }
+
+        function copySummary() {
+            const textarea = document.getElementById('summary-text');
+            textarea.select();
+            document.execCommand('copy');
+            showToast('清單已複製！可以直接貼到 LINE 群組囉', '📋');
+        }
+
+        // 訊息提示框 (Toast)
+        let toastTimer = null;
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            document.getElementById('toast-icon').innerText = icon;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex', 'toast-show');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex', 'toast-show');
+            }, 2500);
+        }
+
+        // 初始化渲染
+        window.onload = function() {
+            renderMembers();
+        };
+    </script>
+</body>
+</html>
